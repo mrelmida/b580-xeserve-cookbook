@@ -1,0 +1,63 @@
+# Qwen4-35B-A3B (XeBit4.3) + PLE N-gram — 128K Lossless Baseline (No Drafter)
+# Target: 2x Intel Arc B580 (24 GB VRAM) -> steady ~128 tok/s, 108 ms TTFT, 128K int8 KV
+# Usage: cp .env.example .env && docker compose -f qwen4-128k-baseline.yml up -d
+
+services:
+  xeserve-qwen4-baseline:
+    image: ${XESERVE_IMAGE:-ghcr.io/sergiiob/xe-serve:latest}
+    container_name: xeserve-qwen4-baseline
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    devices:
+      - /dev/dri:/dev/dri
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    environment:
+      XE_UNCOMPRESSED: "all"
+      XE_TP_NO_P2P: "1"
+      XE_API_KEY: "${XE_API_KEY:-}"
+    volumes:
+      - "${MODELS_DIR}:/models/fast:rw"
+      - "${NVME_CACHE_DIR}:/cache/nvme:rw"
+    command:
+      - serve
+      - --model
+      - /models/fast/xeserve/Qwen4-35B-A3B-XeBit4.3
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --tp
+      - "2"
+      - --tp-collective-dtype
+      - int8
+      - --max-seq
+      - "131072"
+      - --kv-quant
+      - int8
+      - --max-concurrent
+      - "1"
+      - --no-mtp
+      - --vision-residency
+      - ram
+      - --ngram-table
+      - /models/fast/xeserve/Qwen4-35B-A3B-PLE/ngram_lm4_row128.bin
+      - --ngram-residency
+      - auto
+      - --prefix-cache-mb
+      - "1024"
+      - --prefix-cache-nvme-dir
+      - /cache/nvme/xeserve-prefix
+      - --prefix-cache-nvme-gb
+      - "32"
+      - --prefix-cache-system-map
+      - "16"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s

@@ -1,0 +1,58 @@
+# Meta Muse Glimmer 1.5 30B (Official QAT W4A8) + DFlash-2
+# Target: 2x Intel Arc B580 (24 GB VRAM) -> 256K-1M int4 KV, 9.07 GiB/GPU (--no-vision)
+# Set GLIMMER_DFLASH_K=5 on PCIe x1 risers, 7 on x4, or 11-15 on PCIe x8/x16!
+# Usage: cp .env.example .env && docker compose -f glimmer15-w4a8-dflash2.yml up -d
+
+services:
+  xeserve-glimmer15:
+    image: ${XESERVE_IMAGE:-ghcr.io/sergiiob/xe-serve:latest}
+    container_name: xeserve-glimmer15
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    devices:
+      - /dev/dri:/dev/dri
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    environment:
+      XE_UNCOMPRESSED: "all"
+      XE_TP_NO_P2P: "1"
+      XE_API_KEY: "${XE_API_KEY:-}"
+    volumes:
+      - "${MODELS_DIR}:/models/fast:rw"
+      - "${NVME_CACHE_DIR}:/cache/nvme:rw"
+    command:
+      - serve
+      - --model
+      - /models/fast/xeserve/Muse-Glimmer-1.5-30B-INT4
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --tp
+      - "2"
+      - --tp-collective-dtype
+      - int8
+      - --max-seq
+      - "${GLIMMER_MAX_SEQ:-262144}"
+      - --kv-quant
+      - int4
+      - --max-concurrent
+      - "1"
+      - --no-vision
+      - --dflash
+      - /models/fast/drafters/Muse-Glimmer-1.5-30B-INT4-assistant
+      - --dflash-k
+      - "${GLIMMER_DFLASH_K:-5}"
+      - --vram-reserve-mb
+      - "512"
+      - --prefix-cache-mb
+      - "1024"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
